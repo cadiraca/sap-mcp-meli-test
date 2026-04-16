@@ -1,0 +1,17 @@
+@authurl="https://ai-dev-uat-1og4vkih.authentication.us10.hana.ondemand.com"
+
+@clientId="sb-meli-mcp-bsm-v2-MCP!t388341"
+@clientSecret="910bf8fc-2f8b-400b-a5d5-d1877fbb5e74$uUNwfoI1jsBSkmjw0U8S-XRIypI3Epd25xMFTWG4XnI="
+
+###
+# @name getToken
+POST {{authurl}/oauth/token
+Authorization: Basic {{clientId}}:{{clientSecret}}
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=client_credentials
+
+###
+@mytoken = {{getToken.response.body.access_token}}
+
+###

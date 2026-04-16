@@ -1,0 +1,46 @@
+{
+  "xsappname": "meli-mcp-bsm-v2",
+  "tenant-mode": "dedicated",
+  "description": "MercadoLibre Bank Statement Monitor MCP Server v2 Security Configuration",
+  "scopes": [
+    {
+      "name": "$XSAPPNAME.BankStatementMonitor.Read",
+      "description": "Read access to Bank Statement Monitor OData services"
+    }
+  ],
+  "role-templates": [
+    {
+      "name": "BankStatementMonitor",
+      "description": "Access Bank Statement Monitor data through MCP",
+      "scope-references": [
+        "$XSAPPNAME.BankStatementMonitor.Read"
+      ]
+    }
+  ],
+  "role-collections": [
+    {
+      "name": "Z_MCP_BANKSTMT_V2",
+      "description": "MCP Bank Statement Monitor v2 Access",
+      "role-template-references": [
+        "$XSAPPNAME.BankStatementMonitor"
+      ]
+    }
+  ],
+  "oauth2-configuration": {
+    "grant-types": [
+      "authorization_code",
+      "refresh_token",
+      "client_credentials"
+    ],
+    "redirect-uris": [
+      "https://*.cfapps.*.hana.ondemand.com/**",
+      "https://claude.ai/api/mcp/auth_callback",
+      "http://localhost:3000/oauth/callback",
+      "http://localhost:6274/**",
+      "http://localhost:7554/**",
+      "http://localhost:*/**"
+    ],
+    "token-validity": 3600,
+    "refresh-token-validity": 86400
+  }
+}

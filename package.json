@@ -1,0 +1,46 @@
+{
+  "name": "meli-mcp-sap-bankstatement-v2",
+  "version": "1.0.0",
+  "description": "MCP server exposing SAP UI_BANKSTATEMENT_MONITOR via explicit tool registration and Streamable HTTP",
+  "main": "dist/index.js",
+  "type": "module",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "start:http": "npm run build && node dist/index.js",
+    "start:stdio": "npm run build && node dist/index.js",
+    "inspect:mcp": "npm run build && npx @modelcontextprotocol/inspector node dist/index.js",
+    "lint": "eslint src",
+    "lint:fix": "eslint src --fix",
+    "typecheck": "tsc --noEmit",
+    "format": "prettier --write \"src/**/*.ts\"",
+    "clean": "rm -rf dist",
+    "build:btp": "mbt build",
+    "deploy:btp": "cf deploy ./mta_archives/*.mtar"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@sap-cloud-sdk/connectivity": "^4.5.1",
+    "@sap-cloud-sdk/http-client": "^4.5.1",
+    "@sap/xsenv": "^6.2.0",
+    "@sap/xssec": "^4.13.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.0",
+    "express": "^4.18.0",
+    "zod": "^3.22.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.0.0",
+    "@types/cors": "^2.8.17",
+    "@types/express": "^4.17.21",
+    "@types/node": "^18.19.0",
+    "eslint": "^9.0.0",
+    "jiti": "^2.6.1",
+    "prettier": "^3.3.0",
+    "typescript": "^5.4.0",
+    "typescript-eslint": "^8.0.0"
+  }
+}

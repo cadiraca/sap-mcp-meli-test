@@ -1,0 +1,86 @@
+_schema-version: "3.3.0"
+ID: meli-mcp-sap-banckstatement-v2
+description: "MercadoLibre Bank Statement Monitor MCP Server v2"
+version: 1.0.0
+
+parameters:
+  enable-parallel-deployments: true
+
+build-parameters:
+  before-all:
+    - builder: custom
+      commands:
+        - npm i
+
+modules:
+  - name: meli-mcp-sap-banckstatement-v2
+    type: nodejs
+    path: ./
+    parameters:
+      app-name: meli-mcp-sap-banckstatement-v2
+      memory: 256M
+      disk-quota: 1G
+      buildpack: nodejs_buildpack
+      command: npm run start
+      keep-existing-routes: true
+      health-check-type: http
+      health-check-http-endpoint: /health
+    properties:
+      NODE_ENV: production
+      LOG_LEVEL: info
+      SAP_DISCOVERY_DESTINATION_NAME: MCP_Server_for_AI
+      SAP_EXECUTION_DESTINATION_NAME: s4destrt
+      CORS_ALLOWED_ORIGINS: ""
+      APP_BASE_URL: "https://mercado-libre-s-r-l--ai-dev-uat-1og4vkih-mcp-meli-mcp-s3e0cf2b2.cfapps.us10-001.hana.ondemand.com"
+    build-parameters:
+      builder: custom
+      commands:
+        - npm run build
+      ignore:
+        - node_modules/
+        - .git/
+        - tests/
+        - docs/
+        - .planning/
+    requires:
+      - name: meli-mcp-bsm-v2-dest
+      - name: meli-mcp-bsm-v2-conn
+      - name: meli-mcp-bsm-v2-xsuaa
+      - name: meli-mcp-bsm-v2-logs
+
+resources:
+  # Destination Service
+  - name: meli-mcp-bsm-v2-dest
+    type: org.cloudfoundry.managed-service
+    parameters:
+      service: destination
+      service-name: meli-mcp-bsm-v2-dest
+      service-plan: lite
+
+  # Connectivity Service
+  - name: meli-mcp-bsm-v2-conn
+    type: org.cloudfoundry.managed-service
+    parameters:
+      service: connectivity
+      service-name: meli-mcp-bsm-v2-conn
+      service-plan: lite
+
+  # XSUAA Service
+  - name: meli-mcp-bsm-v2-xsuaa
+    type: org.cloudfoundry.managed-service
+    parameters:
+      service: xsuaa
+      service-name: meli-mcp-bsm-v2-xsuaa
+      service-plan: application
+      path: ./xs-security.json
+      config:
+        xsappname: meli-mcp-bsm-v2-${space}
+        tenant-mode: dedicated
+
+  # Application Logging Service
+  - name: meli-mcp-bsm-v2-logs
+    type: org.cloudfoundry.managed-service
+    parameters:
+      service: application-logs
+      service-name: meli-mcp-bsm-v2-logs
+      service-plan: lite

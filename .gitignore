@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env
+default-env.json
+*.mtar
+mta_archives/
+.DS_Store
+*.js.map
