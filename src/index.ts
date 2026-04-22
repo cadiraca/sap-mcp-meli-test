@@ -75,6 +75,75 @@ app.get('/health', (_req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// Temporary diagnostic for the Joule integration experiment. Feature-flagged —
+// set ENABLE_DIAG=true only in the throwaway environment used to observe what
+// BTP destinations forward on behalf of Joule. Delete this block once the
+// diagnostic is done (tracked by Stage 1 of the Joule plan).
+//
+// Behavior: for every request to /diag or /diag/*, log the method, URL,
+// full header set, query, body shape, and — if an Authorization: Bearer
+// is present — the decoded JWT header + payload (no signature verification,
+// purely for inspection). Always respond 200 with a tiny JSON ack so the
+// caller doesn't retry.
+// ---------------------------------------------------------------------------
+if (process.env.ENABLE_DIAG === 'true') {
+  const decodeJwtNoVerify = (token: string): { header: unknown; payload: unknown } | null => {
+    const parts = token.split('.');
+    if (parts.length < 2) return null;
+    try {
+      const b64url = (s: string) =>
+        Buffer.from(s.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+      return {
+        header: JSON.parse(b64url(parts[0])) as unknown,
+        payload: JSON.parse(b64url(parts[1])) as unknown,
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  const logDiag = (req: express.Request): void => {
+    const authHeader = req.headers['authorization'];
+    const bearer =
+      typeof authHeader === 'string' && authHeader.toLowerCase().startsWith('bearer ')
+        ? authHeader.slice(7)
+        : null;
+    const decoded = bearer ? decodeJwtNoVerify(bearer) : null;
+
+    // One line, structured — CF log aggregator ingests cleanly.
+    console.log(
+      JSON.stringify({
+        tag: 'diag',
+        ts: new Date().toISOString(),
+        method: req.method,
+        url: req.originalUrl,
+        headers: req.headers,
+        query: req.query,
+        bodyShape:
+          typeof req.body === 'object' && req.body !== null
+            ? Object.keys(req.body as Record<string, unknown>)
+            : typeof req.body,
+        jwtHeader: decoded?.header ?? null,
+        jwtPayload: decoded?.payload ?? null,
+      }),
+    );
+  };
+
+  app.all('/diag', (req, res) => {
+    logDiag(req);
+    res.json({ ok: true, endpoint: 'diag', seen: req.method });
+  });
+
+  // Joule appends /mcp to destination URLs, so /diag/mcp is the path it actually hits.
+  app.all('/diag/*', (req, res) => {
+    logDiag(req);
+    res.json({ ok: true, endpoint: 'diag-sub', seen: req.method, path: req.path });
+  });
+
+  console.error(`[${SERVER_NAME}] DIAG enabled at /diag and /diag/*`);
+}
+
+// ---------------------------------------------------------------------------
 // OAuth metadata + DCR + authorize + token + revoke endpoints
 //
 // Serves:
