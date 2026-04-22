@@ -102,7 +102,7 @@ if (process.env.ENABLE_DIAG === 'true') {
     }
   };
 
-  const logDiag = (req: express.Request): void => {
+  const logDiag = (req: express.Request, extra?: Record<string, unknown>): void => {
     const authHeader = req.headers['authorization'];
     const bearer =
       typeof authHeader === 'string' && authHeader.toLowerCase().startsWith('bearer ')
@@ -110,7 +110,6 @@ if (process.env.ENABLE_DIAG === 'true') {
         : null;
     const decoded = bearer ? decodeJwtNoVerify(bearer) : null;
 
-    // One line, structured — CF log aggregator ingests cleanly.
     console.log(
       JSON.stringify({
         tag: 'diag',
@@ -119,28 +118,108 @@ if (process.env.ENABLE_DIAG === 'true') {
         url: req.originalUrl,
         headers: req.headers,
         query: req.query,
-        bodyShape:
-          typeof req.body === 'object' && req.body !== null
-            ? Object.keys(req.body as Record<string, unknown>)
-            : typeof req.body,
+        body: req.body ?? null,
         jwtHeader: decoded?.header ?? null,
         jwtPayload: decoded?.payload ?? null,
+        ...extra,
       }),
     );
   };
 
-  app.all('/diag', (req, res) => {
-    logDiag(req);
-    res.json({ ok: true, endpoint: 'diag', seen: req.method });
-  });
+  // JSON-RPC-aware handler. If the request body is a JSON-RPC 2.0 request,
+  // respond with a minimal but protocol-compliant envelope so MCP clients
+  // (including Joule) walk the full handshake and we see headers at every
+  // stage. Otherwise fall back to the plain ack for browser/curl probes.
+  const handleDiag = (req: express.Request, res: express.Response): void => {
+    // Synthesize/echo a session id so Streamable HTTP transport is happy.
+    const incomingSession = req.headers['mcp-session-id'];
+    const sessionId =
+      typeof incomingSession === 'string' && incomingSession.length > 0
+        ? incomingSession
+        : randomUUID();
+    res.setHeader('Mcp-Session-Id', sessionId);
 
+    const body = req.body as
+      | { jsonrpc?: string; id?: string | number; method?: string; params?: unknown }
+      | undefined;
+    const isJsonRpc =
+      body !== undefined && body !== null && typeof body === 'object' && body.jsonrpc === '2.0';
+
+    if (!isJsonRpc) {
+      logDiag(req, { rpc: false });
+      res.json({ ok: true, endpoint: 'diag', seen: req.method, sessionId });
+      return;
+    }
+
+    const rpcId = body.id ?? null;
+    const method = body.method ?? '';
+    logDiag(req, { rpc: true, rpcMethod: method, rpcId });
+
+    switch (method) {
+      case 'initialize':
+        res.json({
+          jsonrpc: '2.0',
+          id: rpcId,
+          result: {
+            protocolVersion: '2025-03-26',
+            capabilities: { tools: { listChanged: false } },
+            serverInfo: { name: `${SERVER_NAME}-diag`, version: SERVER_VERSION },
+          },
+        });
+        return;
+      case 'notifications/initialized':
+      case 'notifications/cancelled':
+        // Notifications have no id and expect no response body; still 200.
+        res.status(200).end();
+        return;
+      case 'tools/list':
+        res.json({
+          jsonrpc: '2.0',
+          id: rpcId,
+          result: {
+            tools: [
+              {
+                name: 'diag_ping',
+                description:
+                  'Diagnostic-only tool. Returns the JWT claims and headers observed by the server. Not a real business tool — this server is in DIAG mode.',
+                inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+              },
+            ],
+          },
+        });
+        return;
+      case 'tools/call':
+        res.json({
+          jsonrpc: '2.0',
+          id: rpcId,
+          result: {
+            isError: false,
+            content: [
+              {
+                type: 'text',
+                text:
+                  'Diagnostic server. The real MCP server is at /mcp (or /mcp-joule/mcp once Stage 2 ships). ' +
+                  'Your headers and decoded JWT were logged to CF logs with tag "diag".',
+              },
+            ],
+          },
+        });
+        return;
+      default:
+        res.json({
+          jsonrpc: '2.0',
+          id: rpcId,
+          error: { code: -32601, message: `Method not found (diag mode): ${method}` },
+        });
+        return;
+    }
+  };
+
+  app.all('/diag', handleDiag);
   // Joule appends /mcp to destination URLs, so /diag/mcp is the path it actually hits.
-  app.all('/diag/*', (req, res) => {
-    logDiag(req);
-    res.json({ ok: true, endpoint: 'diag-sub', seen: req.method, path: req.path });
-  });
+  app.all('/diag/*', handleDiag);
 
-  console.error(`[${SERVER_NAME}] DIAG enabled at /diag and /diag/*`);
+  console.error(`[${SERVER_NAME}] DIAG enabled at /diag and /diag/* (JSON-RPC aware)`);
 }
 
 // ---------------------------------------------------------------------------
